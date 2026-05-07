@@ -15,6 +15,7 @@ import {
   awardXp,
   getTotalXp,
   getXpEvents,
+  getXpForLessons,
   recordStreakActivity,
   getCurrentStreak,
   getLongestStreak,
@@ -141,6 +142,33 @@ describe("gamificationService", () => {
       awardXp(base.instructor.id, 10, "lesson", 1);
 
       expect(getXpEvents(base.user.id)).toEqual([]);
+    });
+  });
+
+  describe("getXpForLessons", () => {
+    it("returns 0 when no lessons provided", () => {
+      expect(getXpForLessons(base.user.id, [])).toBe(0);
+    });
+
+    it("sums XP earned from specified lessons", () => {
+      awardXp(base.user.id, 10, "lesson", 1);
+      awardXp(base.user.id, 10, "lesson", 2);
+      awardXp(base.user.id, 10, "lesson", 3);
+
+      expect(getXpForLessons(base.user.id, [1, 2])).toBe(20);
+    });
+
+    it("ignores non-lesson XP events", () => {
+      awardXp(base.user.id, 10, "lesson", 1);
+      awardXp(base.user.id, 5, "quiz_pass", 1);
+
+      expect(getXpForLessons(base.user.id, [1])).toBe(10);
+    });
+
+    it("does not include XP from other users", () => {
+      awardXp(base.instructor.id, 10, "lesson", 1);
+
+      expect(getXpForLessons(base.user.id, [1])).toBe(0);
     });
   });
 

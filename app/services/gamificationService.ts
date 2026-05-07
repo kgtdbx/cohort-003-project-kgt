@@ -1,4 +1,4 @@
-import { eq, and, sum, desc } from "drizzle-orm";
+import { eq, and, or, sum, desc } from "drizzle-orm";
 import { db } from "~/db";
 import { xpEvents, streakActivities } from "~/db/schema";
 
@@ -41,6 +41,22 @@ export function getTotalXp(userId: number): number {
 
 export function getXpEvents(userId: number) {
   return db.select().from(xpEvents).where(eq(xpEvents.userId, userId)).all();
+}
+
+export function getXpForLessons(userId: number, lessonIds: number[]): number {
+  if (lessonIds.length === 0) return 0;
+  const result = db
+    .select({ total: sum(xpEvents.amount) })
+    .from(xpEvents)
+    .where(
+      and(
+        eq(xpEvents.userId, userId),
+        eq(xpEvents.sourceType, "lesson"),
+        or(...lessonIds.map((id) => eq(xpEvents.sourceId, id)))!
+      )
+    )
+    .get();
+  return Number(result?.total ?? 0);
 }
 
 function todayUtc(): string {

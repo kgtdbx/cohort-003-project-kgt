@@ -6,17 +6,22 @@ import {
   getCourseBySlug,
   getCourseWithDetails,
 } from "~/services/courseService";
-import { getLessonById } from "~/services/lessonService";
+import { getLessonById, getLessonsByModule } from "~/services/lessonService";
 import { getModuleById } from "~/services/moduleService";
 import { getCurrentUserId } from "~/lib/session";
 import { isUserEnrolled } from "~/services/enrollmentService";
 import {
   getLessonProgress,
   getLessonProgressForCourse,
+  isLessonCompleted,
   markLessonComplete,
   markLessonInProgress,
 } from "~/services/progressService";
-import { awardXp, recordStreakActivity } from "~/services/gamificationService";
+import {
+  awardXp,
+  getXpForLessons,
+  recordStreakActivity,
+} from "~/services/gamificationService";
 import {
   getLastWatchPosition,
   calculateWatchProgress,
@@ -393,10 +398,31 @@ export async function action({ params, request }: Route.ActionArgs) {
   const intent = formData.get("intent");
 
   if (intent === "mark-complete") {
+    const wasAlreadyComplete = isLessonCompleted(currentUserId, lessonId);
     markLessonComplete(currentUserId, lessonId);
     awardXp(currentUserId, 10, "lesson", lessonId);
     recordStreakActivity(currentUserId);
-    return { success: true };
+
+    let moduleCompleted = false;
+    let moduleXp = 0;
+    if (!wasAlreadyComplete) {
+      const completedLesson = getLessonById(lessonId);
+      if (completedLesson) {
+        const moduleLessons = getLessonsByModule(completedLesson.moduleId);
+        const allComplete = moduleLessons.every(
+          (l) => l.id === lessonId || isLessonCompleted(currentUserId, l.id)
+        );
+        if (allComplete) {
+          moduleCompleted = true;
+          moduleXp = getXpForLessons(
+            currentUserId,
+            moduleLessons.map((l) => l.id)
+          );
+        }
+      }
+    }
+
+    return { success: true, moduleCompleted, moduleXp };
   }
 
   if (intent === "toggle-bookmark") {
@@ -560,6 +586,12 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
       navigate(`/courses/${course.slug}/lessons/${nextLesson.id}`);
     }
   }, [justCompleted, nextLesson, course.slug, navigate]);
+
+  useEffect(() => {
+    if (fetcher.data?.moduleCompleted) {
+      toast.success(`Module complete! +${fetcher.data.moduleXp} XP earned`);
+    }
+  }, [fetcher.data]);
 
   const quizResult = quizFetcher.data?.quizResult ?? null;
   const isSubmittingQuiz = quizFetcher.state !== "idle";
