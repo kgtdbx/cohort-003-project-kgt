@@ -169,6 +169,31 @@ export function getGamificationSummary(userId: number): GamificationSummary {
   };
 }
 
+export interface QuizPassResult {
+  xpAwarded: number | null;
+  leveledUp: boolean;
+  newLevel: number;
+}
+
+export function completeQuizGamification(
+  userId: number,
+  quizId: number
+): QuizPassResult {
+  const levelBefore = xpToLevel(getTotalXp(userId));
+  const xpEvent = awardXp(userId, XP_AMOUNTS.quiz_pass, "quiz_pass", quizId);
+
+  if (xpEvent === null) {
+    return { xpAwarded: null, leveledUp: false, newLevel: levelBefore };
+  }
+
+  const levelAfter = xpToLevel(getTotalXp(userId));
+  return {
+    xpAwarded: XP_AMOUNTS.quiz_pass,
+    leveledUp: levelAfter > levelBefore,
+    newLevel: levelAfter,
+  };
+}
+
 export interface LessonCompletionResult {
   xpAwarded: number | null;
   streakRecorded: boolean;

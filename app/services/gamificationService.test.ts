@@ -22,6 +22,7 @@ import {
   getLongestStreak,
   getGamificationSummary,
   completeLessonGamification,
+  completeQuizGamification,
   XP_AMOUNTS,
 } from "./gamificationService";
 
@@ -358,6 +359,35 @@ describe("gamificationService", () => {
 
       expect(summary.currentStreak).toBe(1);
       expect(summary.longestStreak).toBe(1);
+    });
+  });
+
+  describe("completeQuizGamification", () => {
+    it("first pass awards XP_AMOUNTS.quiz_pass XP and returns correct shape", () => {
+      const result = completeQuizGamification(base.user.id, 42);
+
+      expect(result.xpAwarded).toBe(XP_AMOUNTS.quiz_pass);
+      expect(result.leveledUp).toBe(false);
+      expect(result.newLevel).toBe(1);
+      expect(getTotalXp(base.user.id)).toBe(XP_AMOUNTS.quiz_pass);
+    });
+
+    it("retry is idempotent: xpAwarded null, XP unchanged", () => {
+      completeQuizGamification(base.user.id, 42);
+      const retry = completeQuizGamification(base.user.id, 42);
+
+      expect(retry.xpAwarded).toBeNull();
+      expect(getTotalXp(base.user.id)).toBe(XP_AMOUNTS.quiz_pass);
+    });
+
+    it("detects level-up when XP crosses level threshold", () => {
+      // 75 XP already awarded; quiz_pass adds 5 XP → 80 XP = level 2
+      awardXp(base.user.id, 75, "other", 9999);
+
+      const result = completeQuizGamification(base.user.id, 42);
+
+      expect(result.leveledUp).toBe(true);
+      expect(result.newLevel).toBe(2);
     });
   });
 

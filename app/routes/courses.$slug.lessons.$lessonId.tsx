@@ -18,8 +18,8 @@ import {
   markLessonInProgress,
 } from "~/services/progressService";
 import {
-  awardXp,
   completeLessonGamification,
+  completeQuizGamification,
 } from "~/services/gamificationService";
 import {
   getLastWatchPosition,
@@ -437,7 +437,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     }
 
     if (result.passed) {
-      awardXp(currentUserId, 5, "quiz_pass", quizId);
+      completeQuizGamification(currentUserId, quizId);
     }
 
     return { quizResult: result };
