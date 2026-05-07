@@ -16,6 +16,7 @@ import {
   Sun,
   LogOut,
   Settings,
+  Flame,
 } from "lucide-react";
 import { NotificationBell } from "~/components/notification-bell";
 
@@ -45,12 +46,21 @@ interface NotificationItem {
   createdAt: string;
 }
 
+interface GamificationData {
+  level: number;
+  xpCurrent: number;
+  xpRequired: number;
+  xpPercentage: number;
+  currentStreak: number;
+}
+
 interface SidebarProps {
   currentUser: CurrentUser | null;
   recentCourses?: RecentCourse[];
   isTeamAdmin?: boolean;
   notifications?: NotificationItem[];
   notificationUnreadCount?: number;
+  gamification?: GamificationData | null;
 }
 
 interface NavItem {
@@ -123,6 +133,7 @@ export function Sidebar({
   isTeamAdmin = false,
   notifications = [],
   notificationUnreadCount = 0,
+  gamification = null,
 }: SidebarProps) {
   const currentUserRole = currentUser?.role ?? null;
   const [isDark, setIsDark] = useState(false);
@@ -227,6 +238,38 @@ export function Sidebar({
                 </div>
               </NavLink>
             ))}
+          </div>
+        </div>
+      )}
+
+      {currentUser?.role === UserRole.Student && gamification !== null && (
+        <div className="border-t border-sidebar-border p-3">
+          <div className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/50">
+            Your Progress
+          </div>
+          <div className="px-3 space-y-2">
+            <div className="text-sm font-semibold">
+              Level {gamification.level}
+            </div>
+            <div>
+              <div className="flex justify-between text-xs text-sidebar-foreground/50 mb-1">
+                <span>{gamification.xpCurrent} XP</span>
+                <span>{gamification.xpRequired} XP</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-sidebar-accent">
+                <div
+                  className="h-1.5 rounded-full bg-primary"
+                  style={{ width: `${gamification.xpPercentage}%` }}
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-sm">
+              <Flame className="size-4 text-orange-500" />
+              <span>
+                {gamification.currentStreak}{" "}
+                {gamification.currentStreak === 1 ? "day" : "days"}
+              </span>
+            </div>
           </div>
         </div>
       )}
