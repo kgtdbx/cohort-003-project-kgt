@@ -6,7 +6,7 @@ import {
   getCourseBySlug,
   getCourseWithDetails,
 } from "~/services/courseService";
-import { getLessonById, getLessonsByModule } from "~/services/lessonService";
+import { getLessonById } from "~/services/lessonService";
 import { getModuleById } from "~/services/moduleService";
 import { getCurrentUserId } from "~/lib/session";
 import { isUserEnrolled } from "~/services/enrollmentService";
@@ -19,8 +19,7 @@ import {
 } from "~/services/progressService";
 import {
   awardXp,
-  getXpForLessons,
-  recordStreakActivity,
+  completeLessonGamification,
 } from "~/services/gamificationService";
 import {
   getLastWatchPosition,
@@ -398,30 +397,11 @@ export async function action({ params, request }: Route.ActionArgs) {
   const intent = formData.get("intent");
 
   if (intent === "mark-complete") {
-    const wasAlreadyComplete = isLessonCompleted(currentUserId, lessonId);
     markLessonComplete(currentUserId, lessonId);
-    awardXp(currentUserId, 10, "lesson", lessonId);
-    recordStreakActivity(currentUserId);
-
-    let moduleCompleted = false;
-    let moduleXp = 0;
-    if (!wasAlreadyComplete) {
-      const completedLesson = getLessonById(lessonId);
-      if (completedLesson) {
-        const moduleLessons = getLessonsByModule(completedLesson.moduleId);
-        const allComplete = moduleLessons.every(
-          (l) => l.id === lessonId || isLessonCompleted(currentUserId, l.id)
-        );
-        if (allComplete) {
-          moduleCompleted = true;
-          moduleXp = getXpForLessons(
-            currentUserId,
-            moduleLessons.map((l) => l.id)
-          );
-        }
-      }
-    }
-
+    const { moduleCompleted, moduleXp } = completeLessonGamification(
+      currentUserId,
+      lessonId
+    );
     return { success: true, moduleCompleted, moduleXp };
   }
 

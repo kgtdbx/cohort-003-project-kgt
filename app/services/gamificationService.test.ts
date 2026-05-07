@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createTestDb, seedBaseData } from "~/test/setup";
+import * as schema from "~/db/schema";
 
 let testDb: ReturnType<typeof createTestDb>;
 let base: ReturnType<typeof seedBaseData>;
@@ -20,6 +21,8 @@ import {
   getCurrentStreak,
   getLongestStreak,
   getGamificationSummary,
+  completeLessonGamification,
+  XP_AMOUNTS,
 } from "./gamificationService";
 
 describe("gamificationService", () => {
@@ -355,6 +358,104 @@ describe("gamificationService", () => {
 
       expect(summary.currentStreak).toBe(1);
       expect(summary.longestStreak).toBe(1);
+    });
+  });
+
+  describe("completeLessonGamification", () => {
+    let mod: typeof schema.modules.$inferSelect;
+    let lesson1: typeof schema.lessons.$inferSelect;
+    let lesson2: typeof schema.lessons.$inferSelect;
+
+    function markComplete(userId: number, lessonId: number) {
+      testDb
+        .insert(schema.lessonProgress)
+        .values({
+          userId,
+          lessonId,
+          status: schema.LessonProgressStatus.Completed,
+          completedAt: new Date().toISOString(),
+        })
+        .run();
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-10T12:00:00Z"));
+
+      mod = testDb
+        .insert(schema.modules)
+        .values({ courseId: base.course.id, title: "Module 1", position: 1 })
+        .returning()
+        .get();
+      lesson1 = testDb
+        .insert(schema.lessons)
+        .values({ moduleId: mod.id, title: "Lesson 1", position: 1 })
+        .returning()
+        .get();
+      lesson2 = testDb
+        .insert(schema.lessons)
+        .values({ moduleId: mod.id, title: "Lesson 2", position: 2 })
+        .returning()
+        .get();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("first completion awards XP, records streak, and returns correct shape", () => {
+      markComplete(base.user.id, lesson1.id);
+
+      const result = completeLessonGamification(base.user.id, lesson1.id);
+
+      expect(result.xpAwarded).toBe(XP_AMOUNTS.lesson);
+      expect(result.streakRecorded).toBe(true);
+      expect(result.leveledUp).toBe(false);
+      expect(result.newLevel).toBe(1);
+      expect(result.moduleCompleted).toBe(false);
+      expect(result.moduleXp).toBe(0);
+    });
+
+    it("re-completion is idempotent: xpAwarded null, moduleCompleted false", () => {
+      markComplete(base.user.id, lesson1.id);
+      completeLessonGamification(base.user.id, lesson1.id);
+
+      const result = completeLessonGamification(base.user.id, lesson1.id);
+
+      expect(result.xpAwarded).toBeNull();
+      expect(result.streakRecorded).toBe(false);
+      expect(result.moduleCompleted).toBe(false);
+    });
+
+    it("detects module completion when all lessons are complete", () => {
+      markComplete(base.user.id, lesson1.id);
+      markComplete(base.user.id, lesson2.id);
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson2.id);
+
+      const result = completeLessonGamification(base.user.id, lesson1.id);
+
+      expect(result.moduleCompleted).toBe(true);
+      expect(result.moduleXp).toBe(XP_AMOUNTS.lesson * 2);
+    });
+
+    it("does not flag module completion when some lessons remain incomplete", () => {
+      markComplete(base.user.id, lesson1.id);
+      // lesson2 is NOT marked complete
+
+      const result = completeLessonGamification(base.user.id, lesson1.id);
+
+      expect(result.moduleCompleted).toBe(false);
+    });
+
+    it("detects level-up when XP crosses level threshold", () => {
+      // 70 XP already awarded; completing lesson1 adds 10 XP → 80 XP = level 2
+      awardXp(base.user.id, 70, "other", 9999);
+      markComplete(base.user.id, lesson1.id);
+
+      const result = completeLessonGamification(base.user.id, lesson1.id);
+
+      expect(result.leveledUp).toBe(true);
+      expect(result.newLevel).toBe(2);
     });
   });
 });
