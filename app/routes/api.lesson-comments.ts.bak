@@ -1,0 +1,128 @@
+import { data } from "react-router";
+import type { Route } from "./+types/api.lesson-comments";
+import * as v from "valibot";
+import { getCurrentUserId } from "~/lib/session";
+import { parseJsonBody } from "~/lib/validation";
+import { isUserEnrolled } from "~/services/enrollmentService";
+import {
+  getCommentsForLesson,
+  addComment,
+  softDeleteComment,
+  getCommentById,
+} from "~/services/commentService";
+import { getLessonById } from "~/services/lessonService";
+import { getModuleById } from "~/services/moduleService";
+import { getCourseById } from "~/services/courseService";
+
+function getCourseIdForLesson(lessonId: number) {
+  const lesson = getLessonById(lessonId);
+  if (!lesson) return null;
+  const mod = getModuleById(lesson.moduleId);
+  if (!mod) return null;
+  return mod.courseId;
+}
+
+export async function loader({ request }: Route.LoaderArgs) {
+  const currentUserId = await getCurrentUserId(request);
+  if (!currentUserId) {
+    throw data("Unauthorized", { status: 401 });
+  }
+
+  const url = new URL(request.url);
+  const lessonIdParam = url.searchParams.get("lessonId");
+  const lessonId = lessonIdParam ? parseInt(lessonIdParam, 10) : NaN;
+  if (isNaN(lessonId) || lessonId <= 0) {
+    throw data("Invalid lessonId", { status: 400 });
+  }
+
+  const courseId = getCourseIdForLesson(lessonId);
+  if (!courseId) {
+    throw data("Lesson not found", { status: 404 });
+  }
+
+  if (!isUserEnrolled(currentUserId, courseId)) {
+    throw data("You must be enrolled to view comments", { status: 403 });
+  }
+
+  const comments = getCommentsForLesson(lessonId);
+  return { comments };
+}
+
+const createSchema = v.object({
+  intent: v.literal("create"),
+  lessonId: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  body: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(500)),
+});
+
+const deleteSchema = v.object({
+  intent: v.literal("delete"),
+  commentId: v.pipe(v.number(), v.integer(), v.minValue(1)),
+});
+
+export async function action({ request }: Route.ActionArgs) {
+  const currentUserId = await getCurrentUserId(request);
+  if (!currentUserId) {
+    throw data("Unauthorized", { status: 401 });
+  }
+
+  const json = await request.json();
+  const intent = json?.intent;
+
+  if (intent === "create") {
+    const parsed = v.safeParse(createSchema, json);
+    if (!parsed.success) {
+      throw data("Invalid parameters", { status: 400 });
+    }
+
+    const { lessonId, body } = parsed.output;
+    const courseId = getCourseIdForLesson(lessonId);
+    if (!courseId) {
+      throw data("Lesson not found", { status: 404 });
+    }
+
+    if (!isUserEnrolled(currentUserId, courseId)) {
+      throw data("You must be enrolled to comment", { status: 403 });
+    }
+
+    const comment = addComment(lessonId, currentUserId, body);
+    return { success: true, comment };
+  }
+
+  if (intent === "delete") {
+    const parsed = v.safeParse(deleteSchema, json);
+    if (!parsed.success) {
+      throw data("Invalid parameters", { status: 400 });
+    }
+
+    const { commentId } = parsed.output;
+    const comment = getCommentById(commentId);
+    if (!comment) {
+      throw data("Comment not found", { status: 404 });
+    }
+
+    if (comment.deletedAt) {
+      throw data("Comment already deleted", { status: 400 });
+    }
+
+    // Check authorization: must be comment author or course instructor
+    const isAuthor = comment.userId === currentUserId;
+    let isInstructor = false;
+
+    if (!isAuthor) {
+      const courseId = getCourseIdForLesson(comment.lessonId);
+      if (courseId) {
+        const course = getCourseById(courseId);
+        isInstructor = course?.instructorId === currentUserId;
+      }
+    }
+
+    if (!isAuthor && !isInstructor) {
+      throw data("Not authorized to delete this comment", { status: 403 });
+    }
+
+    softDeleteComment(commentId);
+    return { success: true };
+  }
+
+  throw data("Invalid intent", { status: 400 });
+}

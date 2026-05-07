@@ -19,6 +19,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@ai-hero/sandcastle": "^0.5.8",
     "@hello-pangea/dnd": "^18.0.1",
     "@monaco-editor/react": "^4.7.0",
     "@react-router/node": "7.12.0",
