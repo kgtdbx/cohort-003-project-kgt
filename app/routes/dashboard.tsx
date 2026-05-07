@@ -1,14 +1,40 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/dashboard";
 import { getUserEnrolledCourses } from "~/services/enrollmentService";
-import { calculateProgress, getCompletedLessonCount, getTotalLessonCount, getNextIncompleteLesson } from "~/services/progressService";
+import {
+  calculateProgress,
+  getCompletedLessonCount,
+  getTotalLessonCount,
+  getNextIncompleteLesson,
+} from "~/services/progressService";
 import { getCurrentUserId } from "~/lib/session";
-import { Card, CardContent, CardFooter, CardHeader } from "~/components/ui/card";
+import { getUserById } from "~/services/userService";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { AlertTriangle, BookOpen, CheckCircle2, GraduationCap, PlayCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Flame,
+  GraduationCap,
+  PlayCircle,
+  Zap,
+} from "lucide-react";
 import { CourseImage } from "~/components/course-image";
 import { data, isRouteErrorResponse } from "react-router";
+import { UserRole } from "~/db/schema";
+import {
+  getTotalXp,
+  getCurrentStreak,
+  getLongestStreak,
+} from "~/services/gamificationService";
+import { xpToLevel, xpProgressInCurrentLevel } from "~/lib/leveling";
 
 export function meta() {
   return [
@@ -59,7 +85,28 @@ export async function loader({ request }: Route.LoaderArgs) {
   const completedCourses = coursesWithProgress.filter((c) => c.isCompleted);
   const inProgressCourses = coursesWithProgress.filter((c) => !c.isCompleted);
 
-  return { inProgressCourses, completedCourses };
+  const currentUser = getUserById(currentUserId);
+  const isStudent = currentUser?.role === UserRole.Student;
+  const gamification = isStudent
+    ? (() => {
+        const totalXp = getTotalXp(currentUserId);
+        const level = xpToLevel(totalXp);
+        const { current, required, percentage } =
+          xpProgressInCurrentLevel(totalXp);
+        const currentStreak = getCurrentStreak(currentUserId);
+        const longestStreak = getLongestStreak(currentUserId);
+        return {
+          level,
+          xpCurrent: current,
+          xpRequired: required,
+          xpPercentage: percentage,
+          currentStreak,
+          longestStreak,
+        };
+      })()
+    : null;
+
+  return { inProgressCourses, completedCourses, gamification };
 }
 
 function DashboardCardSkeleton() {
@@ -102,7 +149,7 @@ export function HydrateFallback() {
 }
 
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
-  const { inProgressCourses, completedCourses } = loaderData;
+  const { inProgressCourses, completedCourses, gamification } = loaderData;
   const totalCourses = inProgressCourses.length + completedCourses.length;
 
   return (
@@ -123,6 +170,61 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
         </p>
       </div>
 
+      {gamification !== null && (
+        <Card className="mb-8">
+          <CardContent className="pt-6">
+            <h2 className="mb-4 text-lg font-semibold">Your Progress</h2>
+            <div className="grid gap-6 sm:grid-cols-3">
+              <div>
+                <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Zap className="size-4" />
+                  <span>Level</span>
+                </div>
+                <div className="text-2xl font-bold">
+                  Level {gamification.level}
+                </div>
+                <div className="mt-2">
+                  <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                    <span>{gamification.xpCurrent} XP</span>
+                    <span>{gamification.xpRequired} XP</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${gamification.xpPercentage}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Flame className="size-4 text-orange-500" />
+                  <span>Current Streak</span>
+                </div>
+                <div className="text-2xl font-bold">
+                  {gamification.currentStreak}{" "}
+                  <span className="text-base font-normal text-muted-foreground">
+                    {gamification.currentStreak === 1 ? "day" : "days"}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Flame className="size-4 text-orange-300" />
+                  <span>Longest Streak</span>
+                </div>
+                <div className="text-2xl font-bold">
+                  {gamification.longestStreak}{" "}
+                  <span className="text-base font-normal text-muted-foreground">
+                    {gamification.longestStreak === 1 ? "day" : "days"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {totalCourses === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <GraduationCap className="mb-4 size-12 text-muted-foreground/50" />
@@ -142,8 +244,14 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
               <h2 className="mb-4 text-xl font-semibold">In Progress</h2>
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {inProgressCourses.map((course) => (
-                  <Card key={course.enrollmentId} className="flex flex-col overflow-hidden pt-0">
-                    <Link to={`/courses/${course.courseSlug}`} className="aspect-video overflow-hidden">
+                  <Card
+                    key={course.enrollmentId}
+                    className="flex flex-col overflow-hidden pt-0"
+                  >
+                    <Link
+                      to={`/courses/${course.courseSlug}`}
+                      className="aspect-video overflow-hidden"
+                    >
                       <CourseImage
                         src={course.coverImageUrl}
                         alt={course.courseTitle}
@@ -211,8 +319,14 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
               <h2 className="mb-4 text-xl font-semibold">Completed</h2>
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {completedCourses.map((course) => (
-                  <Card key={course.enrollmentId} className="flex flex-col overflow-hidden pt-0">
-                    <Link to={`/courses/${course.courseSlug}`} className="relative aspect-video overflow-hidden">
+                  <Card
+                    key={course.enrollmentId}
+                    className="flex flex-col overflow-hidden pt-0"
+                  >
+                    <Link
+                      to={`/courses/${course.courseSlug}`}
+                      className="relative aspect-video overflow-hidden"
+                    >
                       <CourseImage
                         src={course.coverImageUrl}
                         alt={course.courseTitle}
@@ -236,9 +350,7 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
                     <CardContent className="flex-1">
                       <div className="flex items-center gap-2 text-sm text-green-600">
                         <CheckCircle2 className="size-4" />
-                        <span>
-                          Completed — {course.totalLessons} lessons
-                        </span>
+                        <span>Completed — {course.totalLessons} lessons</span>
                       </div>
                     </CardContent>
                     <CardFooter>
@@ -270,7 +382,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   if (isRouteErrorResponse(error)) {
     if (error.status === 401) {
       title = "Sign in required";
-      message = typeof error.data === "string" ? error.data : "Please select a user from the DevUI panel.";
+      message =
+        typeof error.data === "string"
+          ? error.data
+          : "Please select a user from the DevUI panel.";
     } else {
       title = `Error ${error.status}`;
       message = typeof error.data === "string" ? error.data : error.statusText;
