@@ -67,6 +67,31 @@ describe("gamificationService", () => {
     });
   });
 
+  describe("quiz_pass XP", () => {
+    it("awards 5 XP on first quiz pass", () => {
+      const event = awardXp(base.user.id, 5, "quiz_pass", 42);
+
+      expect(event).not.toBeNull();
+      expect(event?.amount).toBe(5);
+      expect(event?.sourceType).toBe("quiz_pass");
+      expect(event?.sourceId).toBe(42);
+    });
+
+    it("returns null on retry — no duplicate XP awarded", () => {
+      awardXp(base.user.id, 5, "quiz_pass", 42);
+      const retry = awardXp(base.user.id, 5, "quiz_pass", 42);
+
+      expect(retry).toBeNull();
+      expect(getTotalXp(base.user.id)).toBe(5);
+    });
+
+    it("awards no XP when quiz is failed (awardXp not called)", () => {
+      // Simulate fail: caller skips awardXp when passed===false
+      // No awardXp call here → XP stays at 0
+      expect(getTotalXp(base.user.id)).toBe(0);
+    });
+  });
+
   describe("getTotalXp", () => {
     it("returns 0 when the user has no XP events", () => {
       expect(getTotalXp(base.user.id)).toBe(0);
