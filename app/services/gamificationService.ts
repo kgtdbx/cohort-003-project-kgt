@@ -1,6 +1,19 @@
 import { eq, and, or, sum, desc } from "drizzle-orm";
 import { db } from "~/db";
 import { xpEvents, streakActivities } from "~/db/schema";
+import { xpToLevel, xpProgressInCurrentLevel } from "~/lib/leveling";
+
+export const XP_AMOUNTS = { lesson: 10, quiz_pass: 5 } as const;
+
+export interface GamificationSummary {
+  totalXp: number;
+  level: number;
+  xpCurrent: number;
+  xpRequired: number;
+  xpPercentage: number;
+  currentStreak: number;
+  longestStreak: number;
+}
 
 export function awardXp(
   userId: number,
@@ -135,4 +148,21 @@ export function getLongestStreak(userId: number): number {
   }
 
   return Math.max(longest, current);
+}
+
+export function getGamificationSummary(userId: number): GamificationSummary {
+  const totalXp = getTotalXp(userId);
+  const level = xpToLevel(totalXp);
+  const { current, required, percentage } = xpProgressInCurrentLevel(totalXp);
+  const currentStreak = getCurrentStreak(userId);
+  const longestStreak = getLongestStreak(userId);
+  return {
+    totalXp,
+    level,
+    xpCurrent: current,
+    xpRequired: required,
+    xpPercentage: percentage,
+    currentStreak,
+    longestStreak,
+  };
 }

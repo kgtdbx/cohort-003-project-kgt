@@ -19,6 +19,7 @@ import {
   recordStreakActivity,
   getCurrentStreak,
   getLongestStreak,
+  getGamificationSummary,
 } from "./gamificationService";
 
 describe("gamificationService", () => {
@@ -299,6 +300,61 @@ describe("gamificationService", () => {
 
         expect(getLongestStreak(base.user.id)).toBe(5);
       });
+    });
+  });
+
+  describe("getGamificationSummary", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-10T12:00:00Z"));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("returns level 1, 0 XP, 0 streaks when user has no data", () => {
+      const summary = getGamificationSummary(base.user.id);
+
+      expect(summary.totalXp).toBe(0);
+      expect(summary.level).toBe(1);
+      expect(summary.xpCurrent).toBe(0);
+      expect(summary.xpRequired).toBe(80);
+      expect(summary.xpPercentage).toBe(0);
+      expect(summary.currentStreak).toBe(0);
+      expect(summary.longestStreak).toBe(0);
+    });
+
+    it("returns correct level and progress for mid-level XP", () => {
+      // Level 1 requires 80 XP; award 40 XP = halfway through level 1
+      awardXp(base.user.id, 40, "lesson", 1);
+
+      const summary = getGamificationSummary(base.user.id);
+
+      expect(summary.totalXp).toBe(40);
+      expect(summary.level).toBe(1);
+      expect(summary.xpCurrent).toBe(40);
+      expect(summary.xpRequired).toBe(80);
+      expect(summary.xpPercentage).toBe(50);
+    });
+
+    it("advances to level 2 at exact level boundary (80 XP)", () => {
+      awardXp(base.user.id, 80, "lesson", 1);
+
+      const summary = getGamificationSummary(base.user.id);
+
+      expect(summary.totalXp).toBe(80);
+      expect(summary.level).toBe(2);
+      expect(summary.xpCurrent).toBe(0);
+    });
+
+    it("reflects current and longest streak values", () => {
+      recordStreakActivity(base.user.id);
+
+      const summary = getGamificationSummary(base.user.id);
+
+      expect(summary.currentStreak).toBe(1);
+      expect(summary.longestStreak).toBe(1);
     });
   });
 });

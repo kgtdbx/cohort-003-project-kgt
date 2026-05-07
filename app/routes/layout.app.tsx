@@ -18,8 +18,7 @@ import {
   getUnreadCount,
 } from "~/services/notificationService";
 import { UserRole } from "~/db/schema";
-import { getTotalXp, getCurrentStreak } from "~/services/gamificationService";
-import { xpToLevel, xpProgressInCurrentLevel } from "~/lib/leveling";
+import { getGamificationSummary } from "~/services/gamificationService";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const users = getAllUsers();
@@ -55,22 +54,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const isStudent = currentUser?.role === UserRole.Student;
   const gamification =
-    currentUserId && isStudent
-      ? (() => {
-          const totalXp = getTotalXp(currentUserId);
-          const level = xpToLevel(totalXp);
-          const { current, required, percentage } =
-            xpProgressInCurrentLevel(totalXp);
-          const currentStreak = getCurrentStreak(currentUserId);
-          return {
-            level,
-            xpCurrent: current,
-            xpRequired: required,
-            xpPercentage: percentage,
-            currentStreak,
-          };
-        })()
-      : null;
+    currentUserId && isStudent ? getGamificationSummary(currentUserId) : null;
 
   const isInstructor = currentUser?.role === UserRole.Instructor;
   const userIsTeamAdmin = currentUserId ? isTeamAdmin(currentUserId) : false;

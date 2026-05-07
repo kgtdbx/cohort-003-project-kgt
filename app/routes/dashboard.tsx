@@ -29,12 +29,7 @@ import {
 import { CourseImage } from "~/components/course-image";
 import { data, isRouteErrorResponse } from "react-router";
 import { UserRole } from "~/db/schema";
-import {
-  getTotalXp,
-  getCurrentStreak,
-  getLongestStreak,
-} from "~/services/gamificationService";
-import { xpToLevel, xpProgressInCurrentLevel } from "~/lib/leveling";
+import { getGamificationSummary } from "~/services/gamificationService";
 
 export function meta() {
   return [
@@ -87,24 +82,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const currentUser = getUserById(currentUserId);
   const isStudent = currentUser?.role === UserRole.Student;
-  const gamification = isStudent
-    ? (() => {
-        const totalXp = getTotalXp(currentUserId);
-        const level = xpToLevel(totalXp);
-        const { current, required, percentage } =
-          xpProgressInCurrentLevel(totalXp);
-        const currentStreak = getCurrentStreak(currentUserId);
-        const longestStreak = getLongestStreak(currentUserId);
-        return {
-          level,
-          xpCurrent: current,
-          xpRequired: required,
-          xpPercentage: percentage,
-          currentStreak,
-          longestStreak,
-        };
-      })()
-    : null;
+  const gamification = isStudent ? getGamificationSummary(currentUserId) : null;
 
   return { inProgressCourses, completedCourses, gamification };
 }
