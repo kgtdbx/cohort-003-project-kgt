@@ -1,4 +1,10 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  unique,
+} from "drizzle-orm/sqlite-core";
 
 export enum UserRole {
   Student = "student",
@@ -331,3 +337,18 @@ export const xpEvents = sqliteTable("xp_events", {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
+
+export const streakActivities = sqliteTable(
+  "streak_activities",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    date: text("date").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (t) => [unique("streak_activities_user_date_unique").on(t.userId, t.date)]
+);

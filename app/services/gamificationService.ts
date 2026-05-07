@@ -1,6 +1,6 @@
-import { eq, and, sum } from "drizzle-orm";
+import { eq, and, sum, desc } from "drizzle-orm";
 import { db } from "~/db";
-import { xpEvents } from "~/db/schema";
+import { xpEvents, streakActivities } from "~/db/schema";
 
 export function awardXp(
   userId: number,
@@ -41,4 +41,82 @@ export function getTotalXp(userId: number): number {
 
 export function getXpEvents(userId: number) {
   return db.select().from(xpEvents).where(eq(xpEvents.userId, userId)).all();
+}
+
+function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function recordStreakActivity(userId: number): void {
+  const date = todayUtc();
+  const existing = db
+    .select()
+    .from(streakActivities)
+    .where(
+      and(eq(streakActivities.userId, userId), eq(streakActivities.date, date))
+    )
+    .get();
+
+  if (existing) return;
+
+  db.insert(streakActivities).values({ userId, date }).run();
+}
+
+export function getCurrentStreak(userId: number): number {
+  const rows = db
+    .select({ date: streakActivities.date })
+    .from(streakActivities)
+    .where(eq(streakActivities.userId, userId))
+    .orderBy(desc(streakActivities.date))
+    .all();
+
+  if (rows.length === 0) return 0;
+
+  const today = todayUtc();
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+  // Streak must include today or yesterday to be active
+  if (rows[0].date !== today && rows[0].date !== yesterday) return 0;
+
+  let streak = 0;
+  let expected = rows[0].date;
+
+  for (const row of rows) {
+    if (row.date !== expected) break;
+    streak++;
+    const d = new Date(expected + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() - 1);
+    expected = d.toISOString().slice(0, 10);
+  }
+
+  return streak;
+}
+
+export function getLongestStreak(userId: number): number {
+  const rows = db
+    .select({ date: streakActivities.date })
+    .from(streakActivities)
+    .where(eq(streakActivities.userId, userId))
+    .orderBy(desc(streakActivities.date))
+    .all();
+
+  if (rows.length === 0) return 0;
+
+  let longest = 0;
+  let current = 1;
+
+  for (let i = 1; i < rows.length; i++) {
+    const prev = new Date(rows[i - 1].date + "T00:00:00Z");
+    const curr = new Date(rows[i].date + "T00:00:00Z");
+    const diffDays = Math.round((prev.getTime() - curr.getTime()) / 86400000);
+
+    if (diffDays === 1) {
+      current++;
+    } else {
+      longest = Math.max(longest, current);
+      current = 1;
+    }
+  }
+
+  return Math.max(longest, current);
 }

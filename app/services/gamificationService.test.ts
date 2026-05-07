@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createTestDb, seedBaseData } from "~/test/setup";
 
 let testDb: ReturnType<typeof createTestDb>;
@@ -11,7 +11,14 @@ vi.mock("~/db", () => ({
 }));
 
 // Import after mock so the module picks up our test db
-import { awardXp, getTotalXp, getXpEvents } from "./gamificationService";
+import {
+  awardXp,
+  getTotalXp,
+  getXpEvents,
+  recordStreakActivity,
+  getCurrentStreak,
+  getLongestStreak,
+} from "./gamificationService";
 
 describe("gamificationService", () => {
   beforeEach(() => {
@@ -109,6 +116,136 @@ describe("gamificationService", () => {
       awardXp(base.instructor.id, 10, "lesson", 1);
 
       expect(getXpEvents(base.user.id)).toEqual([]);
+    });
+  });
+
+  describe("streak functions", () => {
+    function mockDate(isoDate: string) {
+      vi.setSystemTime(new Date(isoDate + "T12:00:00Z"));
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    describe("recordStreakActivity", () => {
+      it("inserts an activity for today", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        expect(getCurrentStreak(base.user.id)).toBe(1);
+      });
+
+      it("no-ops when called twice on the same UTC day", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        recordStreakActivity(base.user.id);
+        expect(getCurrentStreak(base.user.id)).toBe(1);
+      });
+
+      it("records separate rows on different days", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        mockDate("2026-01-02");
+        recordStreakActivity(base.user.id);
+        expect(getCurrentStreak(base.user.id)).toBe(2);
+      });
+    });
+
+    describe("getCurrentStreak", () => {
+      it("returns 0 when user has no activity", () => {
+        expect(getCurrentStreak(base.user.id)).toBe(0);
+      });
+
+      it("returns 1 for a single activity today", () => {
+        mockDate("2026-01-05");
+        recordStreakActivity(base.user.id);
+        expect(getCurrentStreak(base.user.id)).toBe(1);
+      });
+
+      it("returns 1 for a single activity yesterday (streak still alive)", () => {
+        mockDate("2026-01-05");
+        recordStreakActivity(base.user.id);
+        mockDate("2026-01-06");
+        // Today has no activity yet; yesterday still counts
+        expect(getCurrentStreak(base.user.id)).toBe(1);
+      });
+
+      it("returns 0 when last activity was 2+ days ago (streak broken)", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        mockDate("2026-01-03");
+        expect(getCurrentStreak(base.user.id)).toBe(0);
+      });
+
+      it("returns correct streak for consecutive days", () => {
+        for (let d = 1; d <= 5; d++) {
+          mockDate(`2026-01-0${d}`);
+          recordStreakActivity(base.user.id);
+        }
+        expect(getCurrentStreak(base.user.id)).toBe(5);
+      });
+
+      it("resets streak after a gap", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        mockDate("2026-01-02");
+        recordStreakActivity(base.user.id);
+        // Skip day 3
+        mockDate("2026-01-04");
+        recordStreakActivity(base.user.id);
+        expect(getCurrentStreak(base.user.id)).toBe(1);
+      });
+
+      it("is scoped to the user", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.instructor.id);
+        expect(getCurrentStreak(base.user.id)).toBe(0);
+      });
+    });
+
+    describe("getLongestStreak", () => {
+      it("returns 0 when user has no activity", () => {
+        expect(getLongestStreak(base.user.id)).toBe(0);
+      });
+
+      it("returns 1 for a single activity", () => {
+        mockDate("2026-01-01");
+        recordStreakActivity(base.user.id);
+        expect(getLongestStreak(base.user.id)).toBe(1);
+      });
+
+      it("returns longest run when there are gaps", () => {
+        // Run of 3
+        for (let d = 1; d <= 3; d++) {
+          mockDate(`2026-01-0${d}`);
+          recordStreakActivity(base.user.id);
+        }
+        // Gap on day 4
+        // Run of 2
+        mockDate("2026-01-05");
+        recordStreakActivity(base.user.id);
+        mockDate("2026-01-06");
+        recordStreakActivity(base.user.id);
+
+        expect(getLongestStreak(base.user.id)).toBe(3);
+      });
+
+      it("preserves longest streak even after current streak resets", () => {
+        // Run of 5
+        for (let d = 1; d <= 5; d++) {
+          mockDate(`2026-01-0${d}`);
+          recordStreakActivity(base.user.id);
+        }
+        // Gap — streak resets
+        mockDate("2026-01-10");
+        recordStreakActivity(base.user.id);
+
+        expect(getLongestStreak(base.user.id)).toBe(5);
+      });
     });
   });
 });

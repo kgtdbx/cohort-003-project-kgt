@@ -57,6 +57,13 @@
       "when": 1778144061720,
       "tag": "0007_lush_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1778145510372,
+      "tag": "0008_streak_activities",
+      "breakpoints": true
     }
   ]
 }

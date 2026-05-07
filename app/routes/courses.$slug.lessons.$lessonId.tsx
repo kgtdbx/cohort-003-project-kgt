@@ -16,7 +16,7 @@ import {
   markLessonComplete,
   markLessonInProgress,
 } from "~/services/progressService";
-import { awardXp } from "~/services/gamificationService";
+import { awardXp, recordStreakActivity } from "~/services/gamificationService";
 import {
   getLastWatchPosition,
   calculateWatchProgress,
@@ -395,6 +395,7 @@ export async function action({ params, request }: Route.ActionArgs) {
   if (intent === "mark-complete") {
     markLessonComplete(currentUserId, lessonId);
     awardXp(currentUserId, 10, "lesson", lessonId);
+    recordStreakActivity(currentUserId);
     return { success: true };
   }
 
