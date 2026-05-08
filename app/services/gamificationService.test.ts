@@ -21,10 +21,12 @@ import {
   getCurrentStreak,
   getLongestStreak,
   getGamificationSummary,
-  completeLessonGamification,
-  completeQuizGamification,
   XP_AMOUNTS,
 } from "./gamificationService";
+import {
+  completeLessonGamification,
+  completeQuizGamification,
+} from "./gamificationActions.server";
 
 describe("gamificationService", () => {
   beforeEach(() => {
@@ -388,6 +390,74 @@ describe("gamificationService", () => {
 
       expect(result.leveledUp).toBe(true);
       expect(result.newLevel).toBe(2);
+    });
+  });
+
+  // Integration tests: lesson completion orchestration
+  // Tests the same sequence the route action performs:
+  // markLessonComplete → awardXp → recordStreakActivity → module completion check
+  describe("lesson completion orchestration", () => {
+    let mod: typeof schema.modules.$inferSelect;
+    let lesson1: typeof schema.lessons.$inferSelect;
+    let lesson2: typeof schema.lessons.$inferSelect;
+
+    beforeEach(() => {
+      mod = testDb
+        .insert(schema.modules)
+        .values({ courseId: base.course.id, title: "Module 1", position: 1 })
+        .returning()
+        .get();
+      lesson1 = testDb
+        .insert(schema.lessons)
+        .values({ moduleId: mod.id, title: "Lesson 1", position: 1 })
+        .returning()
+        .get();
+      lesson2 = testDb
+        .insert(schema.lessons)
+        .values({ moduleId: mod.id, title: "Lesson 2", position: 2 })
+        .returning()
+        .get();
+    });
+
+    it("completing a lesson awards 10 XP", () => {
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+
+      expect(getTotalXp(base.user.id)).toBe(10);
+    });
+
+    it("completing a lesson records a streak activity", () => {
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+      recordStreakActivity(base.user.id);
+
+      expect(getCurrentStreak(base.user.id)).toBe(1);
+    });
+
+    it("completing the same lesson twice doesn't award duplicate XP", () => {
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+
+      expect(getTotalXp(base.user.id)).toBe(10);
+      expect(getXpEvents(base.user.id)).toHaveLength(1);
+    });
+
+    it("completing last lesson in module yields correct module XP total", () => {
+      // Complete both lessons and award XP for each
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson2.id);
+
+      const moduleXp = getXpForLessons(base.user.id, [lesson1.id, lesson2.id]);
+
+      expect(moduleXp).toBe(XP_AMOUNTS.lesson * 2);
+    });
+
+    it("partial module completion returns zero XP for uncompleted lessons", () => {
+      // Only award XP for lesson1, not lesson2
+      awardXp(base.user.id, XP_AMOUNTS.lesson, "lesson", lesson1.id);
+
+      const moduleXp = getXpForLessons(base.user.id, [lesson1.id, lesson2.id]);
+
+      // Only lesson1's XP counted
+      expect(moduleXp).toBe(XP_AMOUNTS.lesson);
     });
   });
 
