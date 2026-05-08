@@ -6,7 +6,7 @@ import {
   getCourseBySlug,
   getCourseWithDetails,
 } from "~/services/courseService";
-import { getLessonById } from "~/services/lessonService";
+import { getLessonById, getLessonsByModule } from "~/services/lessonService";
 import { getModuleById } from "~/services/moduleService";
 import { getCurrentUserId } from "~/lib/session";
 import { isUserEnrolled } from "~/services/enrollmentService";
@@ -18,8 +18,9 @@ import {
   markLessonInProgress,
 } from "~/services/progressService";
 import {
-  completeLessonGamification,
-  completeQuizGamification,
+  awardXp,
+  getXpForLessons,
+  recordStreakActivity,
 } from "~/services/gamificationService";
 import {
   getLastWatchPosition,
@@ -397,11 +398,30 @@ export async function action({ params, request }: Route.ActionArgs) {
   const intent = formData.get("intent");
 
   if (intent === "mark-complete") {
+    const wasAlreadyComplete = isLessonCompleted(currentUserId, lessonId);
     markLessonComplete(currentUserId, lessonId);
-    const { moduleCompleted, moduleXp } = completeLessonGamification(
-      currentUserId,
-      lessonId
-    );
+    awardXp(currentUserId, 10, "lesson", lessonId);
+    recordStreakActivity(currentUserId);
+
+    let moduleCompleted = false;
+    let moduleXp = 0;
+    if (!wasAlreadyComplete) {
+      const completedLesson = getLessonById(lessonId);
+      if (completedLesson) {
+        const moduleLessons = getLessonsByModule(completedLesson.moduleId);
+        const allComplete = moduleLessons.every(
+          (l) => l.id === lessonId || isLessonCompleted(currentUserId, l.id)
+        );
+        if (allComplete) {
+          moduleCompleted = true;
+          moduleXp = getXpForLessons(
+            currentUserId,
+            moduleLessons.map((l) => l.id)
+          );
+        }
+      }
+    }
+
     return { success: true, moduleCompleted, moduleXp };
   }
 
@@ -437,7 +457,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     }
 
     if (result.passed) {
-      completeQuizGamification(currentUserId, quizId);
+      awardXp(currentUserId, 5, "quiz_pass", quizId);
     }
 
     return { quizResult: result };
