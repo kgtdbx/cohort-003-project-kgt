@@ -607,7 +607,10 @@ describe("analyticsService", () => {
         .returning()
         .get();
 
-      const now = new Date();
+      // Use a date safely within the 7d window (yesterday) to avoid boundary flakes
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const purchaseDate = yesterday.toISOString();
       testDb
         .insert(schema.purchases)
         .values([
@@ -616,14 +619,14 @@ describe("analyticsService", () => {
             courseId: base.course.id,
             pricePaid: 4999,
             country: "US",
-            createdAt: now.toISOString(),
+            createdAt: purchaseDate,
           },
           {
             userId: base.user.id,
             courseId: otherCourse.id,
             pricePaid: 9999,
             country: "US",
-            createdAt: now.toISOString(),
+            createdAt: purchaseDate,
           },
         ])
         .run();
@@ -1147,7 +1150,10 @@ describe("analyticsService", () => {
         .returning()
         .get();
 
-      const now = new Date();
+      // Use a date safely within the 7d window to avoid boundary flakes
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const purchaseDate = yesterday.toISOString();
       testDb
         .insert(schema.purchases)
         .values([
@@ -1156,14 +1162,14 @@ describe("analyticsService", () => {
             courseId: base.course.id,
             pricePaid: 4999,
             country: "US",
-            createdAt: now.toISOString(),
+            createdAt: purchaseDate,
           },
           {
             userId: base.user.id,
             courseId: otherCourse.id,
             pricePaid: 2999,
             country: "US",
-            createdAt: now.toISOString(),
+            createdAt: purchaseDate,
           },
         ])
         .run();
